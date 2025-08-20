@@ -1,0 +1,265 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>工地安全及香港法例測驗</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f8f9fa;
+        }
+        .quiz-container {
+            max-width: 800px;
+            margin: 2rem auto;
+            padding: 2rem;
+            background-color: white;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        .timer {
+            font-weight: bold;
+            color: #dc3545;
+        }
+        .option-btn {
+            width: 100%;
+            margin-bottom: 0.5rem;
+            text-align: left;
+        }
+        .result-container {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="quiz-container">
+        <h1 class="text-center mb-4">工地安全及香港法例測驗</h1>
+        <div id="quiz">
+            <h4 id="question"></h4>
+            <div id="timer" class="timer mb-3">剩餘時間：30秒</div>
+            <div id="options" class="mb-3"></div>
+            <button id="nextBtn" class="btn btn-primary" disabled>下一題</button>
+            <div id="progress" class="mt-3"></div>
+        </div>
+        <div id="result" class="result-container">
+            <h2>測驗結果</h2>
+            <h4 id="score"></h4>
+            <div id="review"></div>
+            <button id="restartBtn" class="btn btn-primary mt-3">重新開始</button>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const questions = [
+            { question: "根據《職業安全及健康條例》，僱主有何責任？", options: ["提供安全的工作環境", "提供培訓", "提供個人防護裝備", "以上皆是"], answer: "D" },
+            { question: "在香港，工地必須遵守哪一部法例？", options: ["《建築物條例》", "《消防條例》", "《工廠及工業經營條例》", "《勞工法例》"], answer: "C" },
+            { question: "進入工地前，工人必須佩戴什麼？", options: ["安全帽", "手套", "眼鏡", "以上皆是"], answer: "D" },
+            { question: "在高空工作時，必須使用什麼安全措施？", options: ["安全帶", "護欄", "安全網", "以上皆是"], answer: "D" },
+            { question: "根據香港法例，工地事故需在多久內報告？", options: ["24小時", "48小時", "7天", "14天"], answer: "B" },
+            { question: "哪種設備需要定期檢查以確保安全？", options: ["起重機", "梯子", "腳手架", "以上皆是"], answer: "D" },
+            { question: "工地內的緊急出口應如何標示？", options: ["紅色標誌", "綠色標誌", "藍色標誌", "黃色標誌"], answer: "B" },
+            { question: "在工地使用電力工具時，應確保什麼？", options: ["電線絕緣良好", "使用延長線", "工具接地", "以上皆是"], answer: "D" },
+            { question: "《工廠及工業經營（安全管理）規例》適用於哪些場所？", options: ["辦公室", "工地", "工廠", "以上皆是"], answer: "D" },
+            { question: "工地安全主任的角色是什麼？", options: ["監督安全措施", "提供培訓", "檢查設備", "以上皆是"], answer: "D" },
+            { question: "在香港，哪個機構負責執行職業安全法例？", options: ["勞工處", "消防處", "警務處", "屋宇署"], answer: "A" },
+            { question: "在工地使用化學品時，應提供什麼？", options: ["安全數據表", "個人防護裝備", "通風設備", "以上皆是"], answer: "D" },
+            { question: "高空工作平台的操作者需要什麼資格？", options: ["駕駛執照", "安全培訓證書", "工程學位", "無需資格"], answer: "B" },
+            { question: "根據香港法例，工地噪音限制是什麼？", options: ["70分貝", "85分貝", "90分貝", "100分貝"], answer: "B" },
+            { question: "工地內的消防設備應如何檢查？", options: ["每月一次", "每季一次", "每年一次", "以上皆是"], answer: "D" },
+            { question: "在工地使用梯子時，應確保什麼？", options: ["梯子穩固", "有安全帶", "有護欄", "以上皆是"], answer: "D" },
+            { question: "根據《建築地盤（安全）規例》，吊運重物時需要什麼？", options: ["信號員", "安全繩", "檢查證書", "以上皆是"], answer: "D" },
+            { question: "工地內的電箱應如何管理？", options: ["上鎖", "標示危險", "定期檢查", "以上皆是"], answer: "D" },
+            { question: "在香港，哪項法例規管工地的吊重機械？", options: ["《建築物條例》", "《機械安全條例》", "《工廠及工業經營條例》", "《職業安全及健康條例》"], answer: "C" },
+            { question: "工地工人應接受什麼類型的培訓？", options: ["安全意識", "急救知識", "設備操作", "以上皆是"], answer: "D" },
+            { question: "在工地使用焊接設備時，應佩戴什麼？", options: ["防護眼鏡", "防火手套", "面罩", "以上皆是"], answer: "D" },
+            { question: "根據香港法例，工地安全帽的顏色有何規定？", options: ["必須是白色", "必須是黃色", "無特定規定", "必須是紅色"], answer: "C" },
+            { question: "在工地內，什麼情況下需要設立臨時護欄？", options: ["高空作業", "挖掘作業", "吊運作業", "以上皆是"], answer: "D" },
+            { question: "工地內的急救箱應包含什麼？", options: ["繃帶", "消毒劑", "急救手冊", "以上皆是"], answer: "D" },
+            { question: "根據香港法例，工地事故報告應提交給誰？", options: ["勞工處", "消防處", "警務處", "屋宇署"], answer: "A" },
+            { question: "在工地使用腳手架時，應確保什麼？", options: ["穩固性", "定期檢查", "有護欄", "以上皆是"], answer: "D" },
+            { question: "工地內的化學品儲存應符合什麼要求？", options: ["標示清楚", "通風良好", "遠離火源", "以上皆是"], answer: "D" },
+            { question: "在香港，工地安全會議應多久舉行一次？", options: ["每日", "每週", "每月", "每年"], answer: "B" },
+            { question: "工地內的危險區域應如何標示？", options: ["紅色標誌", "黃色標誌", "藍色標誌", "綠色標誌"], answer: "B" },
+            { question: "根據香港法例，工地內的照明應達到什麼標準？", options: ["100勒克斯", "200勒克斯", "300勒克斯", "400勒克斯"], answer: "B" },
+            { question: "在工地使用起重機時，應確保什麼？", options: ["操作員持證", "定期檢查", "負載限制", "以上皆是"], answer: "D" },
+            { question: "工地內的通風設備應如何管理？", options: ["定期檢查", "保持清潔", "確保運行", "以上皆是"], answer: "D" },
+            { question: "在香港，哪項法例規管工地的安全培訓？", options: ["《職業安全及健康條例》", "《工廠及工業經營條例》", "《建築物條例》", "《勞工法例》"], answer: "A" },
+            { question: "工地內的安全標誌應符合什麼標準？", options: ["國際標準", "香港標準", "企業標準", "以上皆是"], answer: "D" },
+            { question: "在工地使用電動工具時，應避免什麼？", options: ["潮濕環境", "過載使用", "無接地", "以上皆是"], answer: "D" },
+            { question: "根據香港法例，工地內的安全檢查應由誰負責？", options: ["安全主任", "工地經理", "工人", "以上皆是"], answer: "D" },
+            { question: "工地內的緊急疏散計劃應包括什麼？", options: ["集合點", "疏散路線", "急救措施", "以上皆是"], answer: "D" },
+            { question: "在香港，工地內的噪音監測應多久進行一次？", options: ["每日", "每週", "每月", "每年"], answer: "C" },
+            { question: "工地內的個人防護裝備應如何管理？", options: ["定期檢查", "正確存放", "提供培訓", "以上皆是"], answer: "D" },
+            { question: "根據香港法例，工地的安全記錄應保存多久？", options: ["1年", "3年", "5年", "7年"], answer: "C" },
+            { question: "工地內的挖掘工作應遵守什麼安全措施？", options: ["支撐結構", "標示危險", "檢查土壤", "以上皆是"], answer: "D" },
+            { question: "在香港，哪項法例規管工地的消防安全？", options: ["《消防條例》", "《職業安全及健康條例》", "《工廠及工業經營條例》", "《建築物條例》"], answer: "A" },
+            { question: "工地內的急救培訓應包括什麼？", options: ["心肺復甦", "止血方法", "骨折處理", "以上皆是"], answer: "D" },
+            { question: "在工地使用高壓氣體時，應確保什麼？", options: ["儲存安全", "標示清楚", "定期檢查", "以上皆是"], answer: "D" },
+            { question: "根據香港法例，工地內的安全報告應提交給誰？", options: ["勞工處", "消防處", "警務處", "屋宇署"], answer: "A" },
+            { question: "工地內的機械操作員應具備什麼資格？", options: ["安全培訓", "操作證書", "經驗證明", "以上皆是"], answer: "D" },
+            { question: "在香港，工地內的安全檢查應多久進行一次？", options: ["每日", "每週", "每月", "每年"], answer: "A" },
+            { question: "工地內的危險化學品應如何處理？", options: ["標示清楚", "安全儲存", "提供培訓", "以上皆是"], answer: "D" },
+            { question: "根據香港法例，工地的安全主任需具備什麼資格？", options: ["安全培訓證書", "相關工作經驗", "註冊資格", "以上皆是"], answer: "D" },
+            { question: "工地內的緊急照明應如何設置？", options: ["定期檢查", "清晰標示", "足夠亮度", "以上皆是"], answer: "D" }
+        ];
+
+        let selectedQuestions = [];
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let answers = [];
+        let timer;
+        let timeLeft = 30;
+
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function startQuiz() {
+            selectedQuestions = shuffle([...questions]).slice(0, 20);
+            currentQuestionIndex = 0;
+            score = 0;
+            answers = [];
+            document.getElementById('quiz').style.display = 'block';
+            document.getElementById('result').style.display = 'none';
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            const question = selectedQuestions[currentQuestionIndex];
+            document.getElementById('question').innerText = `第${currentQuestionIndex + 1}題：${question.question}`;
+            const optionsDiv = document.getElementById('options');
+            optionsDiv.innerHTML = '';
+
+            let options = [...question.options];
+            if (question.answer === "D" && options[3] === "以上皆是") {
+                options[3] = "以上皆是";
+            } else {
+                options = shuffle(options);
+            }
+
+            options.forEach((option, index) => {
+                const btn = document.createElement('button');
+                btn.className = 'btn btn-outline-primary option-btn';
+                btn.innerText = `${String.fromCharCode(65 + index)}. ${option}`;
+                btn.onclick = () => selectAnswer(String.fromCharCode(65 + index), option);
+                optionsDiv.appendChild(btn);
+            });
+
+            document.getElementById('nextBtn').disabled = true;
+            timeLeft = 30;
+            document.getElementById('timer').innerText = `剩餘時間：${timeLeft}秒`;
+            clearInterval(timer);
+            timer = setInterval(updateTimer, 1000);
+            updateProgress();
+        }
+
+        function updateTimer() {
+            timeLeft--;
+            document.getElementById('timer').innerText = `剩餘時間：${timeLeft}秒`;
+            if (timeLeft <= 0) {
+                clearInterval(timer);
+                selectAnswer(null, null);
+            }
+        }
+
+        function selectAnswer(selected, option) {
+            clearInterval(timer);
+            const question = selectedQuestions[currentQuestionIndex];
+            const correct = selected === question.answer;
+            if (correct) score += 5;
+            answers.push({
+                question: question.question,
+                selected: option,
+                correctAnswer: question.options[question.answer.charCodeAt(0) - 65],
+                isCorrect: correct
+            });
+
+            document.getElementById('nextBtn').disabled = false;
+            document.querySelectorAll('.option-btn').forEach(btn => btn.disabled = true);
+        }
+
+        function updateProgress() {
+            document.getElementById('progress').innerText = `進度：${currentQuestionIndex + 1}/${selectedQuestions.length}`;
+        }
+
+        document.getElementById('nextBtn').onclick = () => {
+            currentQuestionIndex++;
+            if (currentQuestionIndex < selectedQuestions.length) {
+                loadQuestion();
+            } else {
+                showResult();
+            }
+        };
+
+        document.getElementById('restartBtn').onclick = startQuiz;
+
+        function showResult() {
+            document.getElementById('quiz').style.display = 'none';
+            document.getElementById('result').style.display = 'block';
+            document.getElementById('score').innerText = `您的總分：${score}/100`;
+
+            const reviewDiv = document.getElementById('review');
+            reviewDiv.innerHTML = '';
+            answers.forEach((answer, index) => {
+                const div = document.createElement('div');
+                div.className = 'mb-3';
+                div.innerHTML = `
+                    <h5>第${index + 1}題：${answer.question}</h5>
+                    <p>您的答案：${answer.selected || '未作答'}</p>
+                    <p>正確答案：${answer.correctAnswer}</p>
+                    <p class="${answer.isCorrect ? 'text-success' : 'text-danger'}">
+                        ${answer.isCorrect ? '正確' : '錯誤'}
+                    </p>
+                `;
+                reviewDiv.appendChild(div);
+            });
+        }
+
+        startQuiz();
+    </script>
+</body>
+</html>
